@@ -1,0 +1,68 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+.venv/
+
+# Personal databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+vector_db/
+
+# Logs
+*.log
+
+# Frontend
+node_modules/
+dist/
+
+# IDE
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Node.js
+node_modules/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+
+# Local data and logs
+*.log
+*.db
+*.sqlite
+*.sqlite3
+chroma_db/
+
+# System files
+.DS_Store
+Thumbs.db
