@@ -21,3 +21,5 @@ build/
 chroma_db/
 .DS_Store
 Thumbs.db
+
+vector_db/
