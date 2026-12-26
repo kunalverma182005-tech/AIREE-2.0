@@ -135,7 +135,21 @@ def verify_result(record: dict) -> dict:
     # ======================================
     # REMINDER VERIFICATION
     # ======================================
+    elif tool == "demo_reminder":
 
+        if (
+            not isinstance(result, str)
+            or not result.startswith(
+                "Demo reminder simulated successfully:"
+            )
+            or not result.endswith(
+                "No real reminder was saved."
+            )
+        ):
+
+            issues.append(
+                "Demo reminder simulation could not be confirmed."
+            )
     elif tool == "create_reminder":
 
         if (
