@@ -1,0 +1,277 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+<title>AIREE Quantum Core</title>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    -webkit-app-region: drag;
+}
+
+canvas {
+    display: block;
+    width: 140px;
+    height: 140px;
+}
+canvas {
+    -webkit-app-region: no-drag;
+    cursor: pointer;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<canvas id="core"></canvas>
+
+<script>
+
+const canvas = document.getElementById("core");
+const ctx = canvas.getContext("2d");
+
+canvas.width = 600;
+canvas.height = 600;
+
+const cx = 300;
+const cy = 300;
+
+const PARTICLE_COUNT = 14000;
+const particles = [];
+
+const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+// Generate spherical particles
+
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+
+    const theta = Math.acos(
+        1 - 2 * (i + 0.5) / PARTICLE_COUNT
+    );
+
+    const phi = i * goldenAngle;
+
+    particles.push({
+
+        theta,
+        phi,
+
+        size: 1.2 + Math.random() * 1.8
+
+    });
+}
+
+function animate(ms) {
+
+    const time = ms * 0.001;
+
+    ctx.clearRect(0, 0, 600, 600);
+
+    // Dark navy inner core
+
+    const core = ctx.createRadialGradient(
+        cx, cy, 0,
+        cx, cy, 195
+    );
+
+    core.addColorStop(
+        0, "rgba(0,3,25,0.98)"
+    );
+
+    core.addColorStop(
+        0.8, "rgba(0,8,45,0.95)"
+    );
+
+    core.addColorStop(
+        1, "rgba(0,15,80,0)"
+    );
+
+    ctx.fillStyle = core;
+
+    ctx.fillRect(0, 0, 600, 600);
+
+    // Electric blue outer glow
+
+    const glow = ctx.createRadialGradient(
+        cx, cy, 80,
+        cx, cy, 275
+    );
+
+    glow.addColorStop(
+        0, "rgba(0,45,255,0.18)"
+    );
+
+    glow.addColorStop(
+        0.5, "rgba(0,100,255,0.20)"
+    );
+
+    glow.addColorStop(
+        0.8, "rgba(0,70,255,0.07)"
+    );
+
+    glow.addColorStop(1, "transparent");
+
+    ctx.fillStyle = glow;
+
+    ctx.fillRect(0, 0, 600, 600);
+
+    ctx.globalCompositeOperation = "lighter";
+
+    // Rotating quantum particles
+
+    for (const p of particles) {
+
+        const theta = p.theta;
+
+        const phi = p.phi + time * 0.15;
+
+        // Fluid energy deformation
+
+        const wave =
+
+            Math.sin(
+                5 * theta +
+                3 * phi -
+                time * 1.4
+            )
+
+            *
+
+            Math.sin(
+                4 * phi -
+                2 * theta +
+                time * 0.9
+            );
+
+        const distortion =
+
+            28 * wave +
+
+            12 * Math.sin(
+                7 * theta -
+                4 * phi +
+                time
+            );
+
+        const radius = 174 + distortion;
+
+        // Three-dimensional coordinates
+
+        const x =
+            radius *
+            Math.sin(theta) *
+            Math.cos(phi);
+
+        const y =
+            radius *
+            Math.cos(theta);
+
+        const z =
+            radius *
+            Math.sin(theta) *
+            Math.sin(phi);
+
+        // Sphere tilt
+
+        const rotatedY =
+            y * 0.94 - z * 0.342;
+
+        const rotatedZ =
+            y * 0.342 + z * 0.94;
+
+        // Perspective projection
+
+        const perspective =
+            620 / (620 - rotatedZ);
+
+        const px =
+            cx + x * perspective;
+
+        const py =
+            cy + rotatedY * perspective;
+
+        // Increased particle brightness
+
+        const brightness =
+
+            0.65 + 0.35 *
+
+            Math.max(
+                0,
+                Math.min(
+                    1,
+                    (rotatedZ + 220) / 440
+                )
+            );
+
+        // Moving violet energy ribbons
+
+        const energy = Math.pow(
+
+            0.5 + 0.5 * Math.sin(
+
+                8 * theta +
+                3 * phi +
+                wave * 3 -
+                time * 1.2
+
+            ),
+
+            12
+        );
+
+        // Particle colors
+
+        if (energy > 0.35) {
+
+            ctx.fillStyle =
+                `rgba(180,130,255,${brightness})`;
+
+        } else {
+
+            ctx.fillStyle =
+                `rgba(20,${130 + energy * 120},255,${brightness})`;
+
+        }
+
+        const size =
+            p.size * perspective;
+
+        ctx.fillRect(
+            px,
+            py,
+            size,
+            size
+        );
+    }
+
+    ctx.globalCompositeOperation = "source-over";
+
+    requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+canvas.addEventListener("click", () => {
+    window.airee.toggleChat();
+});
+</script>
+
+</body>
+
+</html>

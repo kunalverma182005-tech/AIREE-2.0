@@ -1,0 +1,419 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<title>AIREE Desktop</title>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", sans-serif;
+    color: #e2e8f0;
+    background: transparent;
+}
+
+.panel {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+
+    background: linear-gradient(
+        145deg,
+        #071020,
+        #030712
+    );
+
+    border: 1px solid #254475;
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.header {
+    padding: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid #1e293b;
+    -webkit-app-region: drag;
+}
+
+.status {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 10px #ef4444;
+}
+
+.status.online {
+    background: #22c55e;
+    box-shadow: 0 0 12px #22c55e;
+}
+
+.brand {
+    flex: 1;
+}
+
+.brand h3 {
+    margin: 0;
+    font-size: 16px;
+    letter-spacing: 2px;
+}
+
+.brand small {
+    font-size: 9px;
+    color: #94a3b8;
+    letter-spacing: 1px;
+}
+
+button {
+    cursor: pointer;
+    border: none;
+    color: #e2e8f0;
+    -webkit-app-region: no-drag;
+}
+
+button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.close {
+    background: #172033;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 18px;
+}
+
+.messages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.message {
+    max-width: 90%;
+    padding: 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.assistant {
+    align-self: flex-start;
+    background: #101c30;
+    border: 1px solid #1e3556;
+}
+
+.user {
+    align-self: flex-end;
+    background: #153c79;
+}
+
+.error {
+    align-self: flex-start;
+    background: #30151b;
+    border: 1px solid #7f1d1d;
+    color: #fca5a5;
+}
+
+.composer {
+    padding: 12px;
+    border-top: 1px solid #1e293b;
+}
+
+.input-box {
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid #29446c;
+    border-radius: 12px;
+    background: #0b1425;
+}
+
+input {
+    flex: 1;
+    min-width: 0;
+    outline: none;
+    border: none;
+    background: transparent;
+    color: white;
+    padding: 8px;
+    font-size: 13px;
+}
+
+.send {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #2563eb;
+    font-size: 20px;
+}
+
+.footer {
+    text-align: center;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: #64748b;
+    padding-top: 10px;
+}
+
+.thinking {
+    color: #60a5fa;
+    animation: pulse 1.2s infinite;
+}
+
+@keyframes pulse {
+
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.35;
+    }
+}
+
+::-webkit-scrollbar {
+    width: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #29446c;
+    border-radius: 5px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="panel">
+
+    <div class="header">
+
+        <div class="status" id="status"></div>
+
+        <div class="brand">
+
+            <h3>AIREE 2.0</h3>
+
+            <small id="statusText">
+                CONNECTING...
+            </small>
+
+        </div>
+
+        <button class="close" id="close">
+            −
+        </button>
+
+    </div>
+
+    <div class="messages" id="messages">
+
+        <div class="message assistant">Hey Kunal! Main ready hoon. Batao aaj kya karna hai?</div>
+
+    </div>
+
+    <div class="composer">
+
+        <form class="input-box" id="form">
+
+            <input
+                id="input"
+                placeholder="Ask AIREE anything..."
+                autocomplete="off"
+                maxlength="10000"
+            >
+
+            <button
+                class="send"
+                id="send"
+                type="submit"
+            >
+                ↑
+            </button>
+
+        </form>
+
+        <div class="footer">
+            AIREE • DESKTOP INTELLIGENCE
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+const messages =
+    document.getElementById("messages");
+
+const input =
+    document.getElementById("input");
+
+const sendButton =
+    document.getElementById("send");
+
+const status =
+    document.getElementById("status");
+
+const statusText =
+    document.getElementById("statusText");
+
+let busy = false;
+
+// Check backend connection
+
+async function checkBackend() {
+
+    let online = false;
+
+    try {
+        online = await window.airee.checkStatus();
+    } catch {
+        online = false;
+    }
+
+    status.classList.toggle("online", online);
+
+    statusText.textContent = online
+        ? "SYSTEM ONLINE"
+        : "BACKEND OFFLINE";
+}
+
+checkBackend();
+
+setInterval(checkBackend, 10000);
+
+// Hide window
+
+document.getElementById("close")
+    .addEventListener("click", () => {
+
+        window.airee.hideChat();
+
+    });
+
+// Add chat message
+
+function addMessage(text, role) {
+
+    const message =
+        document.createElement("div");
+
+    message.className = "message " + role;
+
+    message.textContent = text;
+
+    messages.appendChild(message);
+
+    messages.scrollTop = messages.scrollHeight;
+
+    return message;
+}
+
+// Send actual AI request
+
+document.getElementById("form")
+    .addEventListener("submit", async (event) => {
+
+        event.preventDefault();
+
+        const text = input.value.trim();
+
+        if (!text || busy) return;
+
+        busy = true;
+
+        addMessage(text, "user");
+
+        input.value = "";
+
+        input.disabled = true;
+        sendButton.disabled = true;
+
+        const thinking = addMessage(
+            "AIREE is thinking...",
+            "assistant thinking"
+        );
+
+        try {
+
+            const result =
+                await window.airee.sendMessage(text);
+
+            thinking.remove();
+
+            if (result.success) {
+
+                addMessage(
+                    result.reply,
+                    "assistant"
+                );
+
+            } else {
+
+                addMessage(
+                    result.error,
+                    "error"
+                );
+            }
+
+        } catch (error) {
+
+            thinking.remove();
+
+            addMessage(
+                "Unable to connect to AIREE.",
+                "error"
+            );
+
+        } finally {
+
+            busy = false;
+
+            input.disabled = false;
+            sendButton.disabled = false;
+
+            input.focus();
+
+            checkBackend();
+        }
+
+    });
+
+// Escape key to hide chat
+
+document.addEventListener("keydown", (event) => {
+
+    if (event.key === "Escape") {
+
+        window.airee.hideChat();
+    }
+
+});
+
+</script>
+
+</body>
+
+</html>
