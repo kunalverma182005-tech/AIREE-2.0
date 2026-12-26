@@ -237,3 +237,244 @@
 .animate-orbit-slow {
   animation: orbitSlow 22s linear infinite;
 }
+/* AIREE 2.0 — Cosmic Environment */
+
+.cosmic-background {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+  background: #02030a;
+}
+
+.cosmic-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cosmic-nebula {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: cosmicDrift 35s ease-in-out infinite alternate;
+}
+
+.cosmic-nebula-blue {
+  width: 85vw;
+  height: 75vh;
+  top: -25%;
+  right: -20%;
+  background: radial-gradient(
+    ellipse,
+    rgba(30, 64, 175, 0.24),
+    transparent 70%
+  );
+}
+
+.cosmic-nebula-purple {
+  width: 80vw;
+  height: 90vh;
+  bottom: -35%;
+  left: -20%;
+  background: radial-gradient(
+    ellipse,
+    rgba(109, 40, 217, 0.20),
+    transparent 70%
+  );
+  animation-delay: -12s;
+}
+
+.cosmic-nebula-cyan {
+  width: 65vw;
+  height: 65vh;
+  top: 25%;
+  left: 30%;
+  background: radial-gradient(
+    ellipse,
+    rgba(8, 145, 178, 0.10),
+    transparent 70%
+  );
+  animation-delay: -20s;
+}
+
+.cosmic-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 25%,
+    rgba(0, 0, 0, 0.65) 100%
+  );
+}
+
+@keyframes cosmicDrift {
+  from {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(5%, 4%, 0) scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cosmic-nebula {
+    animation: none;
+  }
+}
+.cosmic-nebula-blue {
+  width: 100vw;
+  height: 100vh;
+  top: -15%;
+  right: -15%;
+  background: radial-gradient(
+    ellipse,
+    rgba(30, 64, 255, 0.65),
+    transparent 70%
+  );
+}
+
+.cosmic-nebula-purple {
+  width: 100vw;
+  height: 100vh;
+  bottom: -20%;
+  left: -15%;
+  background: radial-gradient(
+    ellipse,
+    rgba(139, 30, 255, 0.55),
+    transparent 70%
+  );
+}
+
+.glass-panel {
+  background: rgba(5, 10, 25, 0.35);
+  backdrop-filter: blur(4px);
+}
+
+.glass-panel-subtle {
+  background: rgba(5, 10, 25, 0.25);
+  backdrop-filter: blur(3px);
+}
+
+.cosmic-vignette {
+  opacity: 0.2;
+}
+.cosmic-background {
+  background: #010103 !important;
+}
+
+.cosmic-nebula-blue {
+  background: radial-gradient(
+    ellipse,
+    rgba(15, 35, 100, 0.22),
+    transparent 65%
+  );
+}
+
+.cosmic-nebula-purple {
+  background: radial-gradient(
+    ellipse,
+    rgba(60, 15, 100, 0.18),
+    transparent 65%
+  );
+}
+
+.cosmic-nebula-cyan {
+  opacity: 0.15;
+}
+
+.cosmic-vignette {
+  opacity: 0.65;
+}
+
+.cosmic-stars {
+  opacity: 0.85 !important;
+}
+
+.glass-panel {
+  background: rgba(5, 8, 15, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.glass-panel-subtle {
+  background: rgba(5, 8, 15, 0.35);
+  backdrop-filter: blur(2px);
+}
+/* AIREE BLACK HOLE ENVIRONMENT */
+
+.blackhole-background {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  background: #010103;
+}
+
+.blackhole-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.blackhole-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 62% 55%,
+    transparent 15%,
+    rgba(0, 0, 0, 0.25) 65%,
+    rgba(0, 0, 0, 0.75) 100%
+  );
+}
+
+.blackhole-background ~ * {
+  position: relative;
+  z-index: 1;
+}
+
+.glass-panel {
+  background: rgba(3, 5, 10, 0.45);
+  backdrop-filter: blur(1px);
+}
+
+.glass-panel-subtle {
+  background: rgba(3, 5, 10, 0.35);
+  backdrop-filter: blur(1px);
+}
+/* AIREE DEEP SPACE THEME */
+
+.deep-space-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #000000;
+}
+
+.deep-space-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.deep-space-background ~ * {
+  position: relative;
+  z-index: 1;
+}
+
+.glass-panel {
+  background: rgba(3, 5, 9, 0.45);
+  backdrop-filter: none;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.glass-panel-subtle {
+  background: rgba(3, 5, 9, 0.35);
+  backdrop-filter: none;
+}
