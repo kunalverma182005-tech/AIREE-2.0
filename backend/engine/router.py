@@ -1,3 +1,4 @@
+
 import re
 import math
 
@@ -5,9 +6,106 @@ import math
 NUMBER = r"(-?\d+(?:\.\d+)?)"
 
 
+def build_plan(message, tool, arguments, description, expected_result):
+
+    return {
+        "goal": message,
+
+        "plan": [
+            {
+                "id": 1,
+                "description": description,
+                "tool": tool,
+                "arguments": arguments,
+                "expected_result": expected_result,
+                "requires_approval": False
+            }
+        ],
+
+        "current_step": 0,
+        "completed_steps": [],
+        "execution_results": [],
+        "failed_steps": [],
+        "errors": [],
+        "approval_required": False,
+        "approved": False,
+        "retry_count": 0,
+        "max_retries": 2,
+        "status": "planning"
+    }
+
+
 def create_direct_plan(message: str):
 
     text = message.strip().lower()
+
+    text = re.sub(r"\s+", " ", text)
+
+    conversation = text.rstrip("?!.,").strip()
+
+    # ======================================
+    # CONVERSATIONAL FAST PATH
+    # ======================================
+
+    conversational_requests = {
+        "hi",
+        "hii",
+        "hiii",
+        "hello",
+        "hey",
+        "heyy",
+        "hy",
+        "hyy",
+        "hyyy",
+        "hi airee",
+        "hello airee",
+        "hey airee",
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "good night",
+        "how are you",
+        "how are u",
+        "how r u",
+        "how r you",
+        "how are you doing",
+        "what's up",
+        "whats up",
+        "who are you",
+        "what is your name",
+        "what's your name",
+        "thank you",
+        "thanks",
+        "bye",
+        "goodbye",
+        "namaste",
+        "namaskar",
+        "kaise ho",
+        "kaisa hai",
+        "kya haal hai",
+        "bhai kaise ho",
+        "talk to me in english",
+        "speak in english",
+        "reply in english",
+        "talk to me in hindi",
+        "speak in hindi",
+        "reply in hindi",
+        "talk to me in hinglish"
+    }
+
+    if conversation in conversational_requests:
+
+        return build_plan(
+            message=message,
+            tool="respond",
+            arguments={},
+            description="Respond to the user",
+            expected_result="A natural conversational response"
+        )
+
+    # ======================================
+    # CALCULATOR FAST PATH
+    # ======================================
 
     text = re.sub(
         r"^(please\s+)?(calculate|compute|what is|what's)\s+",
@@ -53,51 +151,21 @@ def create_direct_plan(message: str):
         if not math.isfinite(a) or not math.isfinite(b):
             return None
 
-        return {
-            "goal": message,
+        return build_plan(
+            message=message,
+            tool="calculate",
+            arguments={
+                "a": a,
+                "b": b,
+                "operation": operation
+            },
+            description=f"Calculate {a} {operation} {b}",
+            expected_result="A valid arithmetic result"
+        )
 
-            "plan": [
-                {
-                    "id": 1,
-
-                    "description":
-                        f"Calculate {a} {operation} {b}",
-
-                    "tool": "calculate",
-
-                    "arguments": {
-                        "a": a,
-                        "b": b,
-                        "operation": operation
-                    },
-
-                    "expected_result":
-                        "A valid arithmetic result",
-
-                    "requires_approval": False
-                }
-            ],
-
-            "current_step": 0,
-
-            "completed_steps": [],
-
-            "execution_results": [],
-
-            "failed_steps": [],
-
-            "errors": [],
-
-            "approval_required": False,
-
-            "approved": False,
-
-            "retry_count": 0,
-
-            "max_retries": 2,
-
-            "status": "planning"
-        }
+    # ======================================
+    # DATE AND TIME FAST PATH
+    # ======================================
 
     date_requests = {
         "current date",
@@ -116,51 +184,28 @@ def create_direct_plan(message: str):
         "abhi kitne baje hain"
     }
 
-    tool_name = None
-
     if text in date_requests:
-        tool_name = "get_current_date"
 
-    elif text in time_requests:
-        tool_name = "get_current_time"
+        return build_plan(
+            message=message,
+            tool="get_current_date",
+            arguments={},
+            description=message,
+            expected_result="Current date"
+        )
 
-    if tool_name:
+    if text in time_requests:
 
-        return {
-            "goal": message,
+        return build_plan(
+            message=message,
+            tool="get_current_time",
+            arguments={},
+            description=message,
+            expected_result="Current time"
+        )
 
-            "plan": [
-                {
-                    "id": 1,
-                    "description": message,
-                    "tool": tool_name,
-                    "arguments": {},
-                    "expected_result": "Current date or time",
-                    "requires_approval": False
-                }
-            ],
-
-            "current_step": 0,
-
-            "completed_steps": [],
-
-            "execution_results": [],
-
-            "failed_steps": [],
-
-            "errors": [],
-
-            "approval_required": False,
-
-            "approved": False,
-
-            "retry_count": 0,
-
-            "max_retries": 2,
-
-            "status": "planning"
-        }
-
-    # Complex or unmatched requests use the LLM planner.
+    # ======================================
+    # COMPLEX TASKS USE AGENTIC PLANNER
+    # ======================================
 
     return None
