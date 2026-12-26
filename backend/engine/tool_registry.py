@@ -1,6 +1,6 @@
-
 from tools import (
     add_numbers,
+    calculate,
     get_current_date,
     get_current_time,
     create_reminder,
@@ -17,6 +17,8 @@ from tools import (
 TOOL_REGISTRY = {
 
     "add_numbers": add_numbers,
+
+    "calculate": calculate,
 
     "get_current_date": get_current_date,
 
@@ -57,6 +59,7 @@ MUTATING_TOOLS = {
 def get_tool(tool_name: str):
 
     if tool_name not in TOOL_REGISTRY:
+
         raise ValueError(f"Unknown tool: {tool_name}")
 
     return TOOL_REGISTRY[tool_name]

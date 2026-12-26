@@ -48,7 +48,10 @@ export interface SessionMessage {
 
 export interface RequestTraceEntry {
   id: string;
-  endpoint: 'GET /status' | 'POST /chat';
+  endpoint:
+  | 'GET /status'
+  | 'POST /chat'
+  | 'POST /tasks';
   requestPreview: string;
   status: 'pending' | 'success' | 'error';
   startedAt: string;

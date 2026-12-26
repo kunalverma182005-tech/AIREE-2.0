@@ -1,7 +1,10 @@
-
 import json
+import math
 
 from datetime import datetime
+from typing import Literal
+from urllib.parse import urlparse
+
 from langchain_core.tools import tool
 from ddgs import DDGS
 
@@ -16,23 +19,95 @@ from database import (
 )
 
 
+# ==========================================
+# CALCULATOR TOOLS
+# ==========================================
+
 @tool
 def add_numbers(a: float, b: float) -> float:
     """Add two numbers and return their sum."""
-    return a + b
 
+    result = a + b
+
+    if not math.isfinite(result):
+        raise ValueError("Invalid calculation result.")
+
+    return result
+
+
+@tool
+def calculate(
+    a: float,
+    b: float,
+    operation: Literal[
+        "add",
+        "subtract",
+        "multiply",
+        "divide",
+        "percentage"
+    ]
+) -> float:
+    """Perform arithmetic calculations.
+
+    add: a + b
+    subtract: a - b
+    multiply: a * b
+    divide: a / b
+    percentage: a percent of b
+    """
+
+    if not math.isfinite(a) or not math.isfinite(b):
+        raise ValueError("Numbers must be finite.")
+
+    if operation == "add":
+        result = a + b
+
+    elif operation == "subtract":
+        result = a - b
+
+    elif operation == "multiply":
+        result = a * b
+
+    elif operation == "divide":
+
+        if b == 0:
+            raise ValueError("Cannot divide by zero.")
+
+        result = a / b
+
+    elif operation == "percentage":
+        result = (a / 100) * b
+
+    else:
+        raise ValueError("Unsupported operation.")
+
+    if not math.isfinite(result):
+        raise ValueError("Invalid calculation result.")
+
+    return result
+
+
+# ==========================================
+# DATE AND TIME TOOLS
+# ==========================================
 
 @tool
 def get_current_date() -> str:
     """Return the current local date in DD Month YYYY format."""
+
     return datetime.now().strftime("%d %B %Y")
 
 
 @tool
 def get_current_time() -> str:
     """Return the current local time in 12-hour format."""
+
     return datetime.now().strftime("%I:%M %p")
 
+
+# ==========================================
+# REMINDER TOOLS
+# ==========================================
 
 @tool
 def create_reminder(
@@ -86,25 +161,34 @@ def remove_reminder(reminder_id: int) -> str:
     return "Reminder not found."
 
 
+# ==========================================
+# OPTIMIZED WEB SEARCH
+# ==========================================
 
 @tool
 def web_search(query: str) -> str:
     """Search the web for current information and source URLs."""
 
-    import json
-    from urllib.parse import urlparse
-    from ddgs import DDGS
+    query = query.strip()
+
+    if not query:
+        return "Web search failed: Empty query."
+
+    if len(query) > 500:
+        return "Web search failed: Query too long."
 
     backends = [
-        "google",
         "duckduckgo",
+        "google",
         "brave",
         "bing"
     ]
 
     results = []
     seen_urls = set()
-    errors = []
+
+    max_results = 5
+    minimum_results = 3
 
     for backend in backends:
 
@@ -112,13 +196,13 @@ def web_search(query: str) -> str:
 
             print(f"[SEARCH] Trying {backend}...")
 
-            raw_results = DDGS(timeout=10).text(
+            raw_results = DDGS(timeout=5).text(
                 query,
-                max_results=5,
+                max_results=max_results,
                 backend=backend
             )
 
-            for item in raw_results:
+            for item in raw_results or []:
 
                 url = item.get("href", "")
                 title = item.get("title", "")
@@ -134,6 +218,7 @@ def web_search(query: str) -> str:
                 title = title.strip()
 
                 try:
+
                     parsed = urlparse(url)
 
                     valid_url = (
@@ -142,12 +227,10 @@ def web_search(query: str) -> str:
                     )
 
                 except ValueError:
+
                     valid_url = False
 
                 if not valid_url:
-
-                    print("[SEARCH] Invalid URL skipped")
-
                     continue
 
                 if not title:
@@ -165,30 +248,24 @@ def web_search(query: str) -> str:
                     "backend": backend
                 })
 
-                if len(results) >= 5:
+                if len(results) >= max_results:
                     break
 
-            if results:
+            print(
+                f"[SEARCH] {backend}: "
+                f"{len(results)} total usable results"
+            )
 
-                print(
-                    f"[SEARCH] {backend}: "
-                    f"{len(results)} usable results"
-                )
+            # Stop early when sufficient results exist.
 
-            if len(results) >= 5:
+            if len(results) >= minimum_results:
                 break
 
-        except Exception as error:
-
-            errors.append(
-                f"{backend}: {str(error)}"
-            )
+        except Exception:
 
             print(f"[SEARCH] {backend} failed")
 
     if not results:
-
-        print("[SEARCH] Provider errors:", errors)
 
         return "Web search failed: No usable search results."
 
@@ -198,6 +275,9 @@ def web_search(query: str) -> str:
     )
 
 
+# ==========================================
+# CALENDAR TOOLS
+# ==========================================
 
 @tool
 def schedule_event(

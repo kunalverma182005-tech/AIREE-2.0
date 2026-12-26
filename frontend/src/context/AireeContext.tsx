@@ -1,3 +1,4 @@
+
 import {
   createContext,
   useCallback,
@@ -8,12 +9,19 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+
 import {
-  AireeApiError,
   DEFAULT_BACKEND_URL,
   aireeApi,
   normalizeBaseUrl,
 } from '../services/aireeApi';
+
+import {
+  agenticApi,
+  type AgentTask,
+  type ActivityEvent,
+} from '../services/agenticApi';
+
 import type {
   AppSettings,
   BackendHealth,
@@ -34,19 +42,33 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 function loadInitialSettings(): AppSettings {
   try {
-    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(
+      SETTINGS_STORAGE_KEY
+    );
+
     if (!raw) return DEFAULT_SETTINGS;
+
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
+
     return {
-      backendUrl: typeof parsed.backendUrl === 'string' ? normalizeBaseUrl(parsed.backendUrl) : DEFAULT_SETTINGS.backendUrl,
+      backendUrl:
+        typeof parsed.backendUrl === 'string'
+          ? normalizeBaseUrl(parsed.backendUrl)
+          : DEFAULT_BACKEND_URL,
+
       pollIntervalSeconds:
-        typeof parsed.pollIntervalSeconds === 'number' && parsed.pollIntervalSeconds >= 0
+        typeof parsed.pollIntervalSeconds === 'number' &&
+        parsed.pollIntervalSeconds >= 0
           ? parsed.pollIntervalSeconds
-          : DEFAULT_SETTINGS.pollIntervalSeconds,
+          : 20,
+
       performanceMode:
-        parsed.performanceMode === 'eco' || parsed.performanceMode === 'quality' || parsed.performanceMode === 'balanced'
+        parsed.performanceMode === 'eco' ||
+        parsed.performanceMode === 'quality' ||
+        parsed.performanceMode === 'balanced'
           ? parsed.performanceMode
-          : DEFAULT_SETTINGS.performanceMode,
+          : 'balanced',
+
       reducedMotion: Boolean(parsed.reducedMotion),
     };
   } catch {
@@ -55,64 +77,141 @@ function loadInitialSettings(): AppSettings {
 }
 
 interface SendMessageOptions {
-  /** Navigate to AI Chat after dispatching if desired */
   navigateToChat?: boolean;
+}
+
+interface TaskSession {
+  taskId: string;
+  token: string;
+  baseUrl: string;
+  traceId: string;
+  startedAt: number;
 }
 
 interface AireeContextValue {
   activePage: PageId;
   setActivePage: (page: PageId) => void;
+
   settings: AppSettings;
   updateSettings: (patch: Partial<AppSettings>) => void;
   resetSettings: () => void;
+
   health: BackendHealth;
   checkStatus: (overrideUrl?: string) => Promise<void>;
+
   coreState: CoreState;
-  setCoreStateOverride: (state: CoreState | null) => void;
   coreStateOverride: CoreState | null;
+  setCoreStateOverride: (state: CoreState | null) => void;
+
   messages: SessionMessage[];
   isSending: boolean;
   lastError: string | null;
-  sendMessage: (text: string, options?: SendMessageOptions) => Promise<void>;
+
+  sendMessage: (
+    text: string,
+    options?: SendMessageOptions
+  ) => Promise<void>;
+
   clearSessionMessages: () => void;
+
   traces: RequestTraceEntry[];
   clearTraces: () => void;
+
   activePromptDraft: string;
   setActivePromptDraft: (draft: string) => void;
   dispatchQuickPrompt: (prompt: string) => void;
+
+  activeTask: AgentTask | null;
+  activity: ActivityEvent[];
+  activityError: string | null;
+
+  approvalBusy: boolean;
+  submitApproval: (approved: boolean) => Promise<void>;
 }
 
-const AireeContext = createContext<AireeContextValue | null>(null);
+const AireeContext =
+  createContext<AireeContextValue | null>(null);
 
 function makeId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `${prefix}-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
 }
 
-export function AireeProvider({ children }: { children: ReactNode }) {
-  const [activePage, setActivePage] = useState<PageId>('command-center');
-  const [settings, setSettings] = useState<AppSettings>(loadInitialSettings);
+const TERMINAL_STATUSES = new Set([
+  'completed',
+  'failed',
+  'cancelled',
+  'awaiting_clarification',
+]);
+
+export function AireeProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const [activePage, setActivePage] =
+    useState<PageId>('command-center');
+
+  const [settings, setSettings] =
+    useState<AppSettings>(loadInitialSettings);
+
   const [health, setHealth] = useState<BackendHealth>({
     state: 'checking',
     latencyMs: null,
     lastCheckedAt: null,
     statusData: null,
     error: null,
-    resolvedUrl: `${normalizeBaseUrl(settings.backendUrl)}/status`,
+    resolvedUrl: `${normalizeBaseUrl(
+      settings.backendUrl
+    )}/status`,
   });
-  const [derivedCoreState, setDerivedCoreState] = useState<CoreState>('idle');
-  const [coreStateOverride, setCoreStateOverride] = useState<CoreState | null>(null);
-  const [messages, setMessages] = useState<SessionMessage[]>([]);
+
+  const [derivedCoreState, setDerivedCoreState] =
+    useState<CoreState>('idle');
+
+  const [coreStateOverride, setCoreStateOverride] =
+    useState<CoreState | null>(null);
+
+  const [messages, setMessages] =
+    useState<SessionMessage[]>([]);
+
   const [isSending, setIsSending] = useState(false);
-  const [lastError, setLastError] = useState<string | null>(null);
-  const [traces, setTraces] = useState<RequestTraceEntry[]>([]);
-  const [activePromptDraft, setActivePromptDraft] = useState('');
+
+  const [lastError, setLastError] =
+    useState<string | null>(null);
+
+  const [traces, setTraces] =
+    useState<RequestTraceEntry[]>([]);
+
+  const [activePromptDraft, setActivePromptDraft] =
+    useState('');
+
+  const [activeTask, setActiveTask] =
+    useState<AgentTask | null>(null);
+
+  const [activity, setActivity] =
+    useState<ActivityEvent[]>([]);
+
+  const [activityError, setActivityError] =
+    useState<string | null>(null);
+
+  const [approvalBusy, setApprovalBusy] =
+    useState(false);
+
+  const [taskSession, setTaskSession] =
+    useState<TaskSession | null>(null);
 
   const resetTimerRef = useRef<number | null>(null);
+  const taskLockRef = useRef(false);
+  const approvalLockRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const scheduleIdleReset = useCallback((ms = 3200) => {
     if (resetTimerRef.current !== null) {
       window.clearTimeout(resetTimerRef.current);
     }
+
     resetTimerRef.current = window.setTimeout(() => {
       setDerivedCoreState('idle');
       resetTimerRef.current = null;
@@ -120,7 +219,11 @@ export function AireeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
+
     return () => {
+      mountedRef.current = false;
+
       if (resetTimerRef.current !== null) {
         window.clearTimeout(resetTimerRef.current);
       }
@@ -129,25 +232,42 @@ export function AireeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      window.localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify(settings)
+      );
     } catch {
-      // Ignore storage quota issues
+      // Ignore storage errors
     }
   }, [settings]);
 
-  const appendTrace = useCallback((entry: RequestTraceEntry) => {
-    setTraces((prev) => [entry, ...prev].slice(0, 60));
-  }, []);
+  const appendTrace = useCallback(
+    (entry: RequestTraceEntry) => {
+      setTraces((prev) => [entry, ...prev].slice(0, 60));
+    },
+    []
+  );
 
-  const updateTrace = useCallback((id: string, patch: Partial<RequestTraceEntry>) => {
-    setTraces((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-  }, []);
+  const updateTrace = useCallback(
+    (id: string, patch: Partial<RequestTraceEntry>) => {
+      setTraces((prev) =>
+        prev.map((trace) =>
+          trace.id === id
+            ? { ...trace, ...patch }
+            : trace
+        )
+      );
+    },
+    []
+  );
 
   const checkStatus = useCallback(
     async (overrideUrl?: string) => {
-      const targetBase = normalizeBaseUrl(overrideUrl ?? settings.backendUrl);
+      const targetBase = normalizeBaseUrl(
+        overrideUrl ?? settings.backendUrl
+      );
+
       const traceId = makeId('status');
-      const startedAt = new Date().toISOString();
 
       setHealth((prev) => ({
         ...prev,
@@ -158,13 +278,14 @@ export function AireeProvider({ children }: { children: ReactNode }) {
       appendTrace({
         id: traceId,
         endpoint: 'GET /status',
-        requestPreview: `Health check → ${targetBase}/status`,
+        requestPreview: `Health check: ${targetBase}/status`,
         status: 'pending',
-        startedAt,
+        startedAt: new Date().toISOString(),
       });
 
       try {
         const result = await aireeApi.getStatus(targetBase);
+
         setHealth({
           state: 'online',
           latencyMs: result.latencyMs,
@@ -173,6 +294,7 @@ export function AireeProvider({ children }: { children: ReactNode }) {
           error: null,
           resolvedUrl: result.url,
         });
+
         updateTrace(traceId, {
           status: 'success',
           completedAt: new Date().toISOString(),
@@ -180,7 +302,11 @@ export function AireeProvider({ children }: { children: ReactNode }) {
           responsePreview: JSON.stringify(result.data),
         });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Unable to verify backend status.';
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Backend unavailable';
+
         setHealth({
           state: 'offline',
           latencyMs: null,
@@ -189,6 +315,7 @@ export function AireeProvider({ children }: { children: ReactNode }) {
           error: msg,
           resolvedUrl: `${targetBase}/status`,
         });
+
         updateTrace(traceId, {
           status: 'error',
           completedAt: new Date().toISOString(),
@@ -205,16 +332,203 @@ export function AireeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (settings.pollIntervalSeconds <= 0) return;
+
     const interval = window.setInterval(() => {
       void checkStatus();
     }, settings.pollIntervalSeconds * 1000);
+
     return () => window.clearInterval(interval);
   }, [checkStatus, settings.pollIntervalSeconds]);
 
+  const finishTask = useCallback(
+    (task: AgentTask, session: TaskSession) => {
+      const failed = task.status === 'failed';
+      const cancelled = task.status === 'cancelled';
+
+      const content = cancelled
+        ? 'Task cancelled. Approval was rejected.'
+        : task.final_response ||
+          `Task ended with status: ${task.status}`;
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: makeId('assistant'),
+          role: 'assistant',
+          content,
+          timestamp: new Date().toISOString(),
+          durationMs: Math.round(
+            performance.now() - session.startedAt
+          ),
+          source: 'live-api',
+          error: failed,
+        },
+      ]);
+
+      updateTrace(session.traceId, {
+        status: failed || cancelled ? 'error' : 'success',
+        completedAt: new Date().toISOString(),
+        durationMs: Math.round(
+          performance.now() - session.startedAt
+        ),
+        responsePreview: content.slice(0, 180),
+      });
+
+      setLastError(failed ? content : null);
+
+      setDerivedCoreState(
+        failed ? 'error' : cancelled ? 'idle' : 'success'
+      );
+
+      setIsSending(false);
+      setTaskSession(null);
+
+      taskLockRef.current = false;
+
+      scheduleIdleReset();
+    },
+    [scheduleIdleReset, updateTrace]
+  );
+
+  // Poll actual task status and backend activity.
+  useEffect(() => {
+    if (!taskSession) return;
+
+    let stopped = false;
+    let timer: number | undefined;
+
+    const session = taskSession;
+
+    const poll = async () => {
+      try {
+        const task = await agenticApi.getTask(
+          session.baseUrl,
+          session.taskId,
+          session.token
+        );
+
+        if (stopped) return;
+
+        setActiveTask(task);
+        setLastError(null);
+
+        if (task.status === 'awaiting_approval') {
+          setDerivedCoreState('idle');
+        } else if (task.status === 'planning') {
+          setDerivedCoreState('processing');
+        } else if (!TERMINAL_STATUSES.has(task.status)) {
+          setDerivedCoreState('executing');
+        }
+
+        try {
+          const result = await agenticApi.getActivity(
+            session.baseUrl,
+            session.taskId,
+            session.token
+          );
+
+          if (stopped) return;
+
+          setActivity(result.activity);
+          setActivityError(null);
+
+          if (
+            task.status === 'planning' &&
+            result.activity.some(
+              (event) => event.event === 'tool_started'
+            )
+          ) {
+            setDerivedCoreState('executing');
+          }
+        } catch {
+          if (stopped) return;
+
+          setActivityError(
+            'Activity timeline temporarily unavailable.'
+          );
+        }
+
+        if (TERMINAL_STATUSES.has(task.status)) {
+          finishTask(task, session);
+          return;
+        }
+      } catch (err) {
+        if (stopped) return;
+
+        setLastError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to retrieve task status.'
+        );
+
+        // A missing task cannot be recovered after expiry
+        // or a backend restart.
+        if (
+          err instanceof Error &&
+          err.message.includes('HTTP 404')
+        ) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: makeId('error'),
+              role: 'assistant',
+              content:
+                'Task is no longer available. Its final outcome could not be confirmed.',
+              timestamp: new Date().toISOString(),
+              source: 'live-api',
+              error: true,
+            },
+          ]);
+
+          updateTrace(session.traceId, {
+            status: 'error',
+            completedAt: new Date().toISOString(),
+            errorMessage: 'Task no longer available',
+          });
+
+          setActiveTask(null);
+          setTaskSession(null);
+          setIsSending(false);
+          setDerivedCoreState('error');
+
+          taskLockRef.current = false;
+          scheduleIdleReset();
+
+          return;
+        }
+      }
+
+      if (!stopped) {
+        timer = window.setTimeout(poll, 1500);
+      }
+    };
+
+    void poll();
+
+    return () => {
+      stopped = true;
+
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [
+    taskSession,
+    finishTask,
+    scheduleIdleReset,
+    updateTrace,
+  ]);
+
   const sendMessage = useCallback(
-    async (rawText: string, options?: SendMessageOptions) => {
+    async (
+      rawText: string,
+      options?: SendMessageOptions
+    ) => {
       const text = rawText.trim();
-      if (!text || isSending) return;
+
+      if (!text || taskLockRef.current) return;
+
+      taskLockRef.current = true;
 
       if (options?.navigateToChat) {
         setActivePage('chat');
@@ -225,133 +539,193 @@ export function AireeProvider({ children }: { children: ReactNode }) {
         resetTimerRef.current = null;
       }
 
-      const userMsg: SessionMessage = {
-        id: makeId('user'),
-        role: 'user',
-        content: text,
-        timestamp: new Date().toISOString(),
-        source: 'live-api',
-      };
+      const traceId = makeId('task');
+      const startedAt = performance.now();
 
-      const traceId = makeId('chat');
-      const startedAt = new Date().toISOString();
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: makeId('user'),
+          role: 'user',
+          content: text,
+          timestamp: new Date().toISOString(),
+          source: 'live-api',
+        },
+      ]);
 
-      setMessages((prev) => [...prev, userMsg]);
       setIsSending(true);
       setLastError(null);
+      setActivityError(null);
+      setActiveTask(null);
+      setActivity([]);
       setDerivedCoreState('processing');
-
-      // After a brief request-dispatch phase, transition visual state to executing
-      const executingTimer = window.setTimeout(() => {
-        setDerivedCoreState('executing');
-      }, 650);
 
       appendTrace({
         id: traceId,
-        endpoint: 'POST /chat',
-        requestPreview: text.length > 140 ? `${text.slice(0, 140)}…` : text,
+        endpoint: 'POST /tasks',
+        requestPreview: text.slice(0, 140),
         status: 'pending',
-        startedAt,
+        startedAt: new Date().toISOString(),
       });
 
       try {
-        const result = await aireeApi.sendChat(settings.backendUrl, text);
-        window.clearTimeout(executingTimer);
+        const baseUrl = normalizeBaseUrl(
+          settings.backendUrl
+        );
 
-        const assistantMsg: SessionMessage = {
-          id: makeId('assistant'),
-          role: 'assistant',
-          content: result.data.reply ?? '',
-          timestamp: new Date().toISOString(),
-          durationMs: result.latencyMs,
-          source: 'live-api',
-        };
+        const result = await agenticApi.createTask(
+          baseUrl,
+          text
+        );
 
-        setMessages((prev) => [...prev, assistantMsg]);
-        setDerivedCoreState('success');
-        setHealth((prev) => ({
-          ...prev,
-          state: 'online',
-          latencyMs: result.latencyMs,
-          lastCheckedAt: new Date().toISOString(),
-          error: null,
-        }));
+        if (!mountedRef.current) return;
 
-        updateTrace(traceId, {
-          status: 'success',
-          completedAt: new Date().toISOString(),
-          durationMs: result.latencyMs,
-          responsePreview:
-            assistantMsg.content.length > 180
-              ? `${assistantMsg.content.slice(0, 180)}…`
-              : assistantMsg.content,
+        setTaskSession({
+          taskId: result.task_id,
+          token: result.task_token,
+          baseUrl,
+          traceId,
+          startedAt,
         });
-
-        scheduleIdleReset(3600);
       } catch (err) {
-        window.clearTimeout(executingTimer);
-        const errorText =
-          err instanceof AireeApiError
+        if (!mountedRef.current) return;
+
+        const message =
+          err instanceof Error
             ? err.message
-            : err instanceof Error
-              ? err.message
-              : 'Unexpected error communicating with POST /chat.';
+            : 'Unable to create task.';
 
-        setLastError(errorText);
+        setLastError(message);
         setDerivedCoreState('error');
+        setIsSending(false);
 
-        const errorMsg: SessionMessage = {
-          id: makeId('error'),
-          role: 'assistant',
-          content: `**Request failed (` + '`POST /chat`' + `)**\n\n${errorText}`,
-          timestamp: new Date().toISOString(),
-          error: true,
-          source: 'live-api',
-        };
+        taskLockRef.current = false;
 
-        setMessages((prev) => [...prev, errorMsg]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: makeId('error'),
+            role: 'assistant',
+            content: `Task creation could not be confirmed.\n\n${message}`,
+            timestamp: new Date().toISOString(),
+            source: 'live-api',
+            error: true,
+          },
+        ]);
+
         updateTrace(traceId, {
           status: 'error',
           completedAt: new Date().toISOString(),
-          errorMessage: errorText,
+          errorMessage: message,
         });
 
-        scheduleIdleReset(5000);
-      } finally {
-        setIsSending(false);
+        scheduleIdleReset();
       }
     },
-    [appendTrace, isSending, scheduleIdleReset, settings.backendUrl, updateTrace]
+    [
+      appendTrace,
+      settings.backendUrl,
+      scheduleIdleReset,
+      updateTrace,
+    ]
   );
 
-  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((prev) => ({
-      ...prev,
-      ...patch,
-      backendUrl:
-        typeof patch.backendUrl === 'string' ? normalizeBaseUrl(patch.backendUrl) : prev.backendUrl,
-    }));
-  }, []);
+  const submitApproval = useCallback(
+    async (approved: boolean) => {
+      if (
+        !taskSession ||
+        !activeTask?.approval ||
+        activeTask.status !== 'awaiting_approval' ||
+        approvalLockRef.current
+      ) {
+        return;
+      }
+
+      approvalLockRef.current = true;
+      setApprovalBusy(true);
+      setLastError(null);
+
+      try {
+        await agenticApi.submitApproval(
+          taskSession.baseUrl,
+          taskSession.taskId,
+          taskSession.token,
+          activeTask.approval.approval_id,
+          approved
+        );
+setActiveTask((prev) => {
+  if (
+    !prev ||
+    !prev.approval ||
+    prev.approval.approval_id !==
+      activeTask.approval?.approval_id
+  ) {
+    return prev;
+  }
+
+  return {
+    ...prev,
+    status: 'executing',
+    approval: null,
+  };
+});
+        setDerivedCoreState('executing');
+      } catch (err) {
+        setLastError(
+          err instanceof Error
+            ? err.message
+            : 'Approval could not be confirmed.'
+        );
+      } finally {
+        approvalLockRef.current = false;
+        setApprovalBusy(false);
+      }
+    },
+    [activeTask, taskSession]
+  );
+
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      setSettings((prev) => ({
+        ...prev,
+        ...patch,
+        backendUrl:
+          typeof patch.backendUrl === 'string'
+            ? normalizeBaseUrl(patch.backendUrl)
+            : prev.backendUrl,
+      }));
+    },
+    []
+  );
 
   const resetSettings = useCallback(() => {
     setSettings(DEFAULT_SETTINGS);
   }, []);
 
   const clearSessionMessages = useCallback(() => {
+    if (taskLockRef.current) return;
+
     setMessages([]);
     setLastError(null);
+    setActiveTask(null);
+    setActivity([]);
+    setActivityError(null);
   }, []);
 
   const clearTraces = useCallback(() => {
     setTraces([]);
   }, []);
 
-  const dispatchQuickPrompt = useCallback((prompt: string) => {
-    setActivePromptDraft(prompt);
-    setActivePage('chat');
-  }, []);
+  const dispatchQuickPrompt = useCallback(
+    (prompt: string) => {
+      setActivePromptDraft(prompt);
+      setActivePage('chat');
+    },
+    []
+  );
 
-  const coreState = coreStateOverride ?? derivedCoreState;
+  const coreState =
+    coreStateOverride ?? derivedCoreState;
 
   const value = useMemo<AireeContextValue>(
     () => ({
@@ -363,8 +737,8 @@ export function AireeProvider({ children }: { children: ReactNode }) {
       health,
       checkStatus,
       coreState,
-      setCoreStateOverride,
       coreStateOverride,
+      setCoreStateOverride,
       messages,
       isSending,
       lastError,
@@ -375,33 +749,53 @@ export function AireeProvider({ children }: { children: ReactNode }) {
       activePromptDraft,
       setActivePromptDraft,
       dispatchQuickPrompt,
+      activeTask,
+      activity,
+      activityError,
+      approvalBusy,
+      submitApproval,
     }),
     [
       activePage,
-      activePromptDraft,
+      settings,
+      updateSettings,
+      resetSettings,
+      health,
       checkStatus,
-      clearSessionMessages,
-      clearTraces,
       coreState,
       coreStateOverride,
-      dispatchQuickPrompt,
-      health,
+      messages,
       isSending,
       lastError,
-      messages,
-      resetSettings,
       sendMessage,
-      settings,
+      clearSessionMessages,
       traces,
-      updateSettings,
+      clearTraces,
+      activePromptDraft,
+      dispatchQuickPrompt,
+      activeTask,
+      activity,
+      activityError,
+      approvalBusy,
+      submitApproval,
     ]
   );
 
-  return <AireeContext.Provider value={value}>{children}</AireeContext.Provider>;
+  return (
+    <AireeContext.Provider value={value}>
+      {children}
+    </AireeContext.Provider>
+  );
 }
 
 export function useAiree(): AireeContextValue {
   const ctx = useContext(AireeContext);
-  if (!ctx) throw new Error('useAiree must be used inside AireeProvider');
+
+  if (!ctx) {
+    throw new Error(
+      'useAiree must be used inside AireeProvider'
+    );
+  }
+
   return ctx;
 }

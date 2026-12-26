@@ -54,6 +54,7 @@ class AgentState(TypedDict, total=False):
     max_retries: int
 
     final_response: str
+    task_id: str
 
     status: Literal[
         "planning",
@@ -64,4 +65,5 @@ class AgentState(TypedDict, total=False):
         "replanning",
         "completed",
         "failed"
+       
     ]
